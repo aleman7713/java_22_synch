@@ -9,6 +9,38 @@ public class Main {
 
         long startTs = System.currentTimeMillis(); // start time
 
+        // Запускаем поток для фонового подсчёта кол-ва
+        Thread threadAdd = new Thread(() -> {
+            while (true) {
+                synchronized (sizeToFreq) {
+                    try {
+                        sizeToFreq.wait();
+
+                        // Определяем максимум
+                        int max_key = -1;
+                        int max_value = 0;
+
+                        for (Map.Entry<Integer, Integer> entry : sizeToFreq.entrySet()) {
+                            if (entry.getValue() > max_value) {
+                                max_value = entry.getValue();
+                                max_key = entry.getKey();
+                            }
+                        }
+
+                        if (max_key > -1) {
+                            String s = String.format("Промежуточный максимум %d (%d раз)",
+                                    max_key, max_value);
+                            System.out.println(s);
+                        }
+                    } catch (InterruptedException e) {
+                        return;
+                    }
+                }
+            }
+        });
+        threadAdd.start();
+
+        // Запускаем расчёты в отдельных потоках
         List<Thread> threads = new ArrayList<>();
 
         for (int i = 0; i < 1000; i++) {
@@ -28,6 +60,8 @@ public class Main {
                                 sizeToFreq.put(count, sizeToFreq.get(count) + 1);
                             else
                                 sizeToFreq.put(count, 1);
+
+                            sizeToFreq.notify();
                         }
                     }
             );
@@ -37,8 +71,10 @@ public class Main {
 
         // Ожидаем завершения всех потоков
         for (Thread thread : threads) {
-            thread.join(); // зависаем, ждём когда поток объект которого лежит в thread завершится
+            thread.join(); // зависаем, ждём когда поток завершится
         }
+        // Прерываем поток для расчёта промежуточных результатов
+        threadAdd.interrupt();
 
         // Обрабатываем результат
         LinkedHashMap<Integer, Integer> sorted = sizeToFreq.entrySet()
